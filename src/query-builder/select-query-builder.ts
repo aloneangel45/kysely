@@ -1983,15 +1983,15 @@ export interface SelectQueryBuilder<DB, TB extends keyof DB, O>
    * ```ts
    * import type { Expression } from 'kysely'
    *
-   * function doStuff(expr: Expression<string>) {
+   * function doStuff(expr: Expression<string | null>) {
    *   // ...
    * }
    *
    * // Error! This is not ok because the expression type is
-   * // `{ first_name: string }` instead of `string`.
+   * // `{ first_name: string } | null` instead of `string | null`.
    * // doStuff(db.selectFrom('person').select('first_name'))
    *
-   * // Ok! This is ok since we've plucked the `string` type of the
+   * // Ok! This is ok since we've plucked the `string | null` type of the
    * // only column in the output type.
    * doStuff(db.selectFrom('person').select('first_name').$asScalar())
    * ```
@@ -2003,7 +2003,11 @@ export interface SelectQueryBuilder<DB, TB extends keyof DB, O>
    * since the return value should only be used as a part of an expression
    * and never executed as the main query.
    */
-  $asScalar<K extends keyof O = keyof O>(): ExpressionWrapper<DB, TB, O[K]>
+  $asScalar<K extends keyof O = keyof O>(): ExpressionWrapper<
+    DB,
+    TB,
+    O[K] | null
+  >
 
   /**
    * Narrows (parts of) the output type of the query.
