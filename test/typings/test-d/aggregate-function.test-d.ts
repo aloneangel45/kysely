@@ -1158,3 +1158,284 @@ async function testIssue764(db: Kysely<DB764>) {
     ])
     .execute()
 }
+
+// https://github.com/kysely-org/kysely/issues/2353
+async function testModifierCombinations(db: Kysely<Database>) {
+  // Valid combinations
+  await db
+    .selectFrom('person')
+    .select((eb) => [
+      eb.fn.count('age').distinct().orderBy('age').as('distinct_ordered'),
+      eb.fn.count('age').orderBy('age').distinct().as('ordered_distinct'),
+      eb.fn
+        .sum('age')
+        .orderBy('age')
+        .clearOrderBy()
+        .over()
+        .as('cleared_order_over'),
+      eb.fn.countAll().over().as('count_all_over'),
+      eb.fn
+        .countAll('person')
+        .over((ob) => ob.partitionBy('gender'))
+        .as('count_all_partition'),
+      eb.fn
+        .countAll()
+        .filterWhere('gender', '=', 'female')
+        .over()
+        .as('count_all_filter_over'),
+      eb.fn
+        .count('age')
+        .over()
+        .filterWhere('gender', '=', 'female')
+        .as('over_filter'),
+      eb.fn
+        .agg<number>('percentile_cont', [sql.lit(0.5)])
+        .withinGroupOrderBy('age')
+        .$call((ab) => (Math.random() > 0.5 ? ab.over() : ab))
+        .as('within_group_conditional_over'),
+    ])
+    .executeTakeFirstOrThrow()
+
+  // distinct + over
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.count('age').distinct().over().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.count('age').over().distinct().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn
+          .count('age')
+          .distinct()
+          .filterWhere('gender', '=', 'female')
+          .over()
+          .as('c'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.count('age').distinct().$notNull().over().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.count('age').distinct().$castTo<number>().over().as('c'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.count('age').distinct().withinGroupOrderBy('age').over().as('c'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn
+          .count('age')
+          .distinct()
+          .orderBy('age')
+          .clearOrderBy()
+          .over()
+          .as('c'),
+      ),
+  )
+  expectError(
+    db.selectFrom('person').select((eb) =>
+      eb.fn
+        .count('age')
+        .distinct()
+        .$call((ab) => ab.over())
+        .as('c'),
+    ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn
+          .count('age')
+          .over()
+          .filterWhere('gender', '=', 'female')
+          .distinct()
+          .as('c'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.count('age').over().$notNull().distinct().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.count('age').over().$castTo<number>().distinct().as('c'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.count('age').over().withinGroupOrderBy('age').distinct().as('c'),
+      ),
+  )
+  expectError(
+    db.selectFrom('person').select((eb) =>
+      eb.fn
+        .count('age')
+        .over()
+        .$call((ab) => ab.distinct())
+        .as('c'),
+    ),
+  )
+
+  // orderBy + over
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.sum('age').orderBy('age').over().as('s')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.sum('age').over().orderBy('age').as('s')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn
+          .sum('age')
+          .orderBy('age')
+          .filterWhere('gender', '=', 'female')
+          .over()
+          .as('s'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.sum('age').orderBy('age').$notNull().over().as('s'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.sum('age').orderBy('age').$castTo<number>().over().as('s'),
+      ),
+  )
+  expectError(
+    db.selectFrom('person').select((eb) =>
+      eb.fn
+        .sum('age')
+        .orderBy('age')
+        .$call((ab) => ab.over())
+        .as('s'),
+    ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn
+          .sum('age')
+          .over()
+          .filterWhere('gender', '=', 'female')
+          .orderBy('age')
+          .as('s'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.sum('age').over().$notNull().orderBy('age').as('s'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.sum('age').over().$castTo<number>().orderBy('age').as('s'),
+      ),
+  )
+  expectError(
+    db.selectFrom('person').select((eb) =>
+      eb.fn
+        .sum('age')
+        .over()
+        .$call((ab) => ab.orderBy('age'))
+        .as('s'),
+    ),
+  )
+
+  // countAll + distinct (and countAll + orderBy/over)
+  expectError(
+    db.selectFrom('person').select((eb) => eb.fn.countAll().distinct().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.countAll('person').distinct().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn
+          .countAll()
+          .filterWhere('gender', '=', 'female')
+          .distinct()
+          .as('c'),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.countAll().$notNull().distinct().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.countAll().$castTo<number>().distinct().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.countAll().orderBy('age').clearOrderBy().distinct().as('c'),
+      ),
+  )
+  expectError(
+    db.selectFrom('person').select((eb) =>
+      eb.fn
+        .countAll()
+        .$call((ab) => ab.distinct())
+        .as('c'),
+    ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.countAll().orderBy('age').over().as('c')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.countAll().over().orderBy('age').as('c')),
+  )
+}

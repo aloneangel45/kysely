@@ -24,7 +24,10 @@ import type {
   ShallowDehydrateValue,
   Simplify,
 } from '../util/type-utils.js'
-import { AggregateFunctionBuilder } from './aggregate-function-builder.js'
+import {
+  AggregateFunctionBuilder,
+  type RestrictedAggregateFunctionBuilder,
+} from './aggregate-function-builder.js'
 import type { SelectQueryBuilderExpression } from '../query-builder/select-query-builder-expression.js'
 import { isString } from '../util/object-utils.js'
 import { parseTable } from '../parser/table-parser.js'
@@ -445,13 +448,11 @@ export interface FunctionModule<DB, TB extends keyof DB> {
    */
   countAll<O extends number | string | bigint, T extends TB = TB>(
     table: T,
-  ): AggregateFunctionBuilder<DB, TB, O>
+  ): RestrictedAggregateFunctionBuilder<DB, TB, O, 'countAll'>
 
-  countAll<O extends number | string | bigint>(): AggregateFunctionBuilder<
-    DB,
-    TB,
-    O
-  >
+  countAll<
+    O extends number | string | bigint,
+  >(): RestrictedAggregateFunctionBuilder<DB, TB, O, 'countAll'>
 
   /**
    * Calls the `max` function for the column or expression given as the argument.
