@@ -1158,3 +1158,129 @@ async function testIssue764(db: Kysely<DB764>) {
     ])
     .execute()
 }
+
+async function testInvalidAggregateFunctionCombinations(db: Kysely<Database>) {
+  // Valid combinations still compile
+  await db
+    .selectFrom('person')
+    .select((eb) => [
+      eb.fn.count('age').distinct().filterWhere('age', '>', 10).as('c1'),
+      eb.fn
+        .agg<string>('string_agg', ['first_name'])
+        .distinct()
+        .orderBy('first_name')
+        .as('c2'),
+      eb.fn.countAll().over().as('c3'),
+      eb.fn
+        .countAll('person')
+        .filterWhere('age', '>', 10)
+        .over((ob) => ob.partitionBy('gender'))
+        .as('c4'),
+      eb.fn.count('age').filterWhere('age', '>', 10).over().as('c5'),
+      eb.fn.count('age').over().filterWhere('age', '>', 10).as('c6'),
+      eb.fn.count('age').over().$castTo<number>().as('c7'),
+    ])
+    .execute()
+
+  // `over` cannot be called after `distinct`, `orderBy`, or `withinGroupOrderBy`
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.count('age').distinct().over()),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.count('age').distinct().filterWhere('age', '>', 10).over(),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.count('age').distinct().$castTo<number>().over()),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.count('age').distinct().$notNull().over()),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.sum('age').orderBy('age').over()),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.sum('age').orderBy('age').filterWhere('age', '>', 10).over(),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.agg<string>('mode').withinGroupOrderBy('age').over(),
+      ),
+  )
+
+  // `distinct`, `orderBy`, `clearOrderBy`, `withinGroupOrderBy`, and `over` cannot be called after `over`
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.count('age').over().distinct()),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.count('age').over().filterWhere('age', '>', 10).distinct(),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.sum('age').over().orderBy('age')),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.sum('age').over().clearOrderBy()),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.agg<string>('mode').over().withinGroupOrderBy('age'),
+      ),
+  )
+  expectError(
+    db.selectFrom('person').select((eb) => eb.fn.count('age').over().over()),
+  )
+
+  // `distinct` cannot be called on `countAll`
+  expectError(
+    db.selectFrom('person').select((eb) => eb.fn.countAll().distinct()),
+  )
+  expectError(
+    db.selectFrom('person').select((eb) => eb.fn.countAll('person').distinct()),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) =>
+        eb.fn.countAll<number>().filterWhere('age', '>', 10).distinct(),
+      ),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.countAll().$castTo<number>().distinct()),
+  )
+  expectError(
+    db
+      .selectFrom('person')
+      .select((eb) => eb.fn.countAll().$notNull().distinct()),
+  )
+}
